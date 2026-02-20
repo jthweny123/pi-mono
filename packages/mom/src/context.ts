@@ -12,8 +12,9 @@
 
 import type { UserMessage } from "@mariozechner/pi-ai";
 import type { SessionManager, SessionMessageEntry } from "@mariozechner/pi-coding-agent";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
+import { createInterface } from "readline";
 
 // ============================================================================
 // Sync log.jsonl to SessionManager
@@ -39,11 +40,11 @@ interface LogMessage {
  * @param excludeSlackTs - Slack timestamp of current message (will be added via prompt(), not sync)
  * @returns Number of messages synced
  */
-export function syncLogToSessionManager(
+export async function syncLogToSessionManager(
 	sessionManager: SessionManager,
 	channelDir: string,
 	excludeSlackTs?: string,
-): number {
+): Promise<number> {
 	const logFile = join(channelDir, "log.jsonl");
 
 	if (!existsSync(logFile)) return 0;
@@ -90,12 +91,16 @@ export function syncLogToSessionManager(
 	}
 
 	// Read log.jsonl and find user messages not in context
-	const logContent = readFileSync(logFile, "utf-8");
-	const logLines = logContent.trim().split("\n").filter(Boolean);
-
 	const newMessages: Array<{ timestamp: number; message: UserMessage }> = [];
+	const fileStream = createReadStream(logFile);
+	const rl = createInterface({
+		input: fileStream,
+		crlfDelay: Infinity,
+	});
 
-	for (const line of logLines) {
+	for await (const line of rl) {
+		if (!line.trim()) continue;
+
 		try {
 			const logMsg: LogMessage = JSON.parse(line);
 
