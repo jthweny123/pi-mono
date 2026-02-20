@@ -371,14 +371,47 @@ export class InteractiveMode {
 		// Load changelog (only show new entries, skip for resumed sessions)
 		this.changelogMarkdown = this.getChangelogForDisplay();
 
+		// Ensure tools are available (fd, rg)
+		await this.setupTools();
+
+		// Setup header content
+		this.setupHeader();
+
+		// Setup UI layout and focus
+		this.setupUI();
+
+		// Setup handlers
+		this.setupKeyHandlers();
+		this.setupEditorSubmitHandler();
+
+		// Initialize extensions first so resources are shown before messages
+		await this.initExtensions();
+
+		// Render initial messages AFTER showing loaded resources
+		this.renderInitialMessages();
+
+		// Start the UI
+		this.ui.start();
+		this.isInitialized = true;
+
+		// Set terminal title
+		this.updateTerminalTitle();
+
+		// Subscribe to events and watchers
+		this.subscribeToEvents();
+
+		// Initialize available provider count for footer display
+		await this.updateAvailableProviderCount();
+	}
+
+	private async setupTools(): Promise<void> {
 		// Ensure fd and rg are available (downloads if missing, adds to PATH via getBinDir)
 		// Both are needed: fd for autocomplete, rg for grep tool and bash commands
 		const [fdPath] = await Promise.all([ensureTool("fd"), ensureTool("rg")]);
 		this.fdPath = fdPath;
+	}
 
-		// Add header container as first child
-		this.ui.addChild(this.headerContainer);
-
+	private setupHeader(): void {
 		// Add header with keybindings from config (unless silenced)
 		if (this.options.verbose || !this.settingsManager.getQuietStartup()) {
 			const logo = theme.bold(theme.fg("accent", APP_NAME)) + theme.fg("dim", ` v${this.version}`);
@@ -410,7 +443,7 @@ export class InteractiveMode {
 			].join("\n");
 			this.builtInHeader = new Text(`${logo}\n${instructions}`, 1, 0);
 
-			// Setup UI layout
+			// Setup UI layout for header container
 			this.headerContainer.addChild(new Spacer(1));
 			this.headerContainer.addChild(this.builtInHeader);
 			this.headerContainer.addChild(new Spacer(1));
@@ -446,6 +479,11 @@ export class InteractiveMode {
 				this.headerContainer.addChild(new Text(condensedText, 1, 0));
 			}
 		}
+	}
+
+	private setupUI(): void {
+		// Add header container as first child
+		this.ui.addChild(this.headerContainer);
 
 		this.ui.addChild(this.chatContainer);
 		this.ui.addChild(this.pendingMessagesContainer);
@@ -456,23 +494,9 @@ export class InteractiveMode {
 		this.ui.addChild(this.widgetContainerBelow);
 		this.ui.addChild(this.footer);
 		this.ui.setFocus(this.editor);
+	}
 
-		this.setupKeyHandlers();
-		this.setupEditorSubmitHandler();
-
-		// Initialize extensions first so resources are shown before messages
-		await this.initExtensions();
-
-		// Render initial messages AFTER showing loaded resources
-		this.renderInitialMessages();
-
-		// Start the UI
-		this.ui.start();
-		this.isInitialized = true;
-
-		// Set terminal title
-		this.updateTerminalTitle();
-
+	private subscribeToEvents(): void {
 		// Subscribe to agent events
 		this.subscribeToAgent();
 
@@ -487,9 +511,6 @@ export class InteractiveMode {
 		this.footerDataProvider.onBranchChange(() => {
 			this.ui.requestRender();
 		});
-
-		// Initialize available provider count for footer display
-		await this.updateAvailableProviderCount();
 	}
 
 	/**
